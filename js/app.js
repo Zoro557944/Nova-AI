@@ -25,13 +25,14 @@ const state = {
   abort: null,
 };
 
+// Centres d'intérêt proposés sur l'écran d'accueil (d = petite description, q = message envoyé au clic)
 const SUGGESTIONS = [
-  { t: "🏛️ Histoire", q: "Raconte-moi la vie de Napoléon Bonaparte en 10 moments clés." },
-  { t: "⌚ Jeux vidéo", q: "Quelle est la montre la plus rare de GTA 6 ? Montre-la-moi en image." },
-  { t: "🔭 Sciences", q: "Explique-moi simplement ce qu'est un trou noir, puis va plus loin." },
-  { t: "📰 Actualité", q: "Quelles sont les grandes actualités du jour ?" },
-  { t: "🚗 Montre-moi", q: "Montre-moi les 3 voitures les plus rapides de GTA 6, avec une image de chacune." },
-  { t: "🧠 Fais connaissance", q: "Salut Nova ! Pose-moi quelques questions pour mieux me connaître." },
+  { t: "🎮 Jeux vidéo", d: "Astuces, secrets, objets rares, nouveautés", q: "J'aime les jeux vidéo ! Retiens-le et propose-moi des sujets dont on pourrait parler." },
+  { t: "🔭 Science", d: "Espace, corps humain, inventions, nature", q: "J'aime la science ! Retiens-le et propose-moi des sujets dont on pourrait parler." },
+  { t: "🏛️ Histoire", d: "Grands personnages, époques, batailles", q: "J'aime l'histoire ! Retiens-le et propose-moi des sujets dont on pourrait parler." },
+  { t: "🚗 Voitures", d: "Modèles, records, mécanique", q: "J'aime les voitures ! Retiens-le et propose-moi des sujets dont on pourrait parler." },
+  { t: "⚽ Sport", d: "Football, athlètes, compétitions", q: "J'aime le sport ! Retiens-le et propose-moi des sujets dont on pourrait parler." },
+  { t: "🎬 Films & séries", d: "Recommandations, anecdotes, sorties", q: "J'aime les films et les séries ! Retiens-le et propose-moi des sujets dont on pourrait parler." },
 ];
 
 /* ================= Markdown ================= */
@@ -605,7 +606,7 @@ function renderSuggestions() {
   const box = $("#suggestions");
   box.innerHTML = "";
   for (const s of SUGGESTIONS) {
-    const b = el("button", "suggestion", `<b>${esc(s.t)}</b><span>${esc(s.q)}</span>`);
+    const b = el("button", "suggestion", `<b>${esc(s.t)}</b><span>${esc(s.d)}</span>`);
     b.type = "button";
     b.onclick = () => send(s.q);
     box.appendChild(b);
