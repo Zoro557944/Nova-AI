@@ -3,6 +3,9 @@
 import { marked, DOMPurify } from "./vendor/libs.js";
 import * as store from "./store.js";
 import { MODELS, sendMessage, explainError, testApiKey } from "./nova.js";
+import { sendMessageFree, explainFreeError, loadPuter } from "./free.js";
+
+const isFree = () => !state.settings.apiKey;
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, html) => {
@@ -259,10 +262,6 @@ function updateSendState() {
 async function send(text) {
   text = (text ?? $("#input").value).trim();
   if (!text || state.busy) return;
-  if (!state.settings.apiKey) {
-    openSettings(true);
-    return;
-  }
 
   stopSpeaking();
   const input = $("#input");
@@ -308,7 +307,15 @@ async function send(text) {
   };
 
   try {
-    await sendMessage({ conv, settings: state.settings, userContent: text, ui, signal: state.abort.signal });
+    const free = isFree();
+    if (free) {
+      // Mode gratuit : l'historique est reconstruit depuis l'affichage, on le marque.
+      conv.mode = "free";
+      await sendMessageFree({ conv, settings: state.settings, userContent: text, ui, signal: state.abort.signal });
+    } else {
+      conv.mode = "claude";
+      await sendMessage({ conv, settings: state.settings, userContent: text, ui, signal: state.abort.signal });
+    }
     view.finish();
     conv.display.push(view.serialize());
     if (isFirst) conv.title = makeTitle(text);
@@ -325,11 +332,12 @@ async function send(text) {
       view.finish();
     } else {
       view.finish();
-      view.setNotice(explainError(err), "error");
+      const message = isFree() ? explainFreeError(err) : explainError(err);
+      view.setNotice(message, "error");
       const retry = el("button", "btn ghost", "Réessayer");
       retry.onclick = () => { uRow.remove(); view.row.remove(); send(text); };
       view.row.querySelector(".notice").appendChild(retry);
-      if (/clé api/i.test(explainError(err))) openSettings();
+      if (!isFree() && /clé api/i.test(message)) openSettings();
     }
     if (conv.display.length) store.saveConversation(conv);
   } finally {
@@ -423,13 +431,20 @@ function applyTheme() {
 
 function fillModelSelect() {
   const sel = $("#modelSelect");
+  if (isFree()) {
+    sel.innerHTML = `<option value="free">✦ Nova Gratuite</option>`;
+    sel.value = "free";
+    sel.title = "Mode gratuit, sans clé API. Ajoute une clé Claude dans les réglages pour débloquer Nova Pro.";
+    return;
+  }
+  sel.title = "";
   sel.innerHTML = MODELS.map((m) => `<option value="${m.id}" title="${esc(m.hint)}">✦ ${esc(m.label)}</option>`).join("");
   sel.value = state.settings.model;
 }
 
 function openSettings(onboarding = false) {
   const s = state.settings;
-  $("#onboarding").classList.toggle("hidden", !onboarding && !!s.apiKey);
+  $("#onboarding").classList.toggle("hidden", !!s.apiKey);
   $("#apiKey").value = s.apiKey;
   $("#userName").value = s.userName;
   $("#effort").value = s.effort;
@@ -441,7 +456,7 @@ function openSettings(onboarding = false) {
   $("#keyStatus").className = "hint";
   $("#keyStatus").textContent = "Stockée localement, envoyée uniquement à api.anthropic.com.";
   $("#settingsModal").showModal();
-  if (onboarding || !s.apiKey) setTimeout(() => $("#apiKey").focus(), 50);
+
 }
 
 async function saveSettingsFromForm() {
@@ -471,7 +486,8 @@ async function saveSettingsFromForm() {
   });
   $("#settingsModal").close();
   updateGreeting();
-  toast(keyChanged ? "Nova est prête ✨" : "Réglages enregistrés");
+  fillModelSelect();
+  toast(keyChanged ? "Clé ajoutée : Nova Pro est prête ✨" : !apiKey ? "Mode gratuit activé" : "Réglages enregistrés");
 }
 
 /* ================= Mémoire ================= */
@@ -619,9 +635,13 @@ function bind() {
   $("#scrim").onclick = closeSidebar;
 
   $("#modelSelect").onchange = (e) => {
+    if (isFree()) {
+      toast("Ajoute une clé Claude dans les réglages pour choisir un autre modèle");
+      return;
+    }
     state.settings = store.saveSettings({ model: e.target.value });
     const m = MODELS.find((x) => x.id === e.target.value);
-    toast(`${m.label} — ${m.hint}`);
+    if (m) toast(`${m.label} — ${m.hint}`);
   };
   $("#themeToggle").onclick = () => {
     state.settings = store.saveSettings({ theme: state.settings.theme === "dark" ? "light" : "dark" });
@@ -709,8 +729,9 @@ function init() {
   setupMic();
   bind();
   updateSendState();
-  if (!state.settings.apiKey) openSettings(true);
-  else $("#input").focus();
+  $("#input").focus();
+  // Précharge le service gratuit pour une première réponse plus rapide.
+  if (isFree()) loadPuter().catch(() => {});
 }
 
 init();

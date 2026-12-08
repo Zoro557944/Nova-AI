@@ -86,18 +86,14 @@
       </header>
 
       <div class="onboarding hidden" id="onboarding">
-        <p><strong>Bienvenue !</strong> Pour réveiller Nova, il lui faut une clé API Claude (Anthropic). C'est rapide :</p>
-        <ol>
-          <li>Va sur <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> et crée un compte.</li>
-          <li>Ajoute un peu de crédit, puis clique sur <em>Create Key</em>.</li>
-          <li>Colle la clé ci-dessous. Elle reste uniquement dans ton navigateur.</li>
-        </ol>
+        <p><strong>🎁 Nova fonctionne gratuitement, sans clé API.</strong> Au premier message, une fenêtre <em>Puter</em> te demandera de créer un compte gratuit (ou de te connecter) : c'est ce service qui offre l'IA gratuitement.</p>
+        <p class="hint">Tu as une clé Claude ? Colle-la ci-dessous pour débloquer <strong>Nova Pro</strong> (plus intelligente, recherche web intégrée). Sinon, laisse ce champ vide.</p>
       </div>
 
       <label class="field">
-        <span>Clé API Claude</span>
+        <span>Clé API Claude <small class="hint">(facultatif)</small></span>
         <div class="row">
-          <input type="password" id="apiKey" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" />
+          <input type="password" id="apiKey" placeholder="Laisse vide pour le mode gratuit" autocomplete="off" spellcheck="false" />
           <button type="button" class="btn ghost" id="toggleKey">👁️</button>
         </div>
         <small id="keyStatus" class="hint">Stockée localement, envoyée uniquement à api.anthropic.com.</small>

@@ -18,13 +18,15 @@ Elle peut **chercher sur le web**, fouiller **Wikipédia**, utiliser **Google** 
 
 ## Utilisation
 
-1. Ouvre le site (voir « Mise en ligne » ci-dessous).
-2. Au premier lancement, colle ta **clé API Claude** :
-   crée-la sur [console.anthropic.com](https://console.anthropic.com/settings/keys) (ajoute un peu de crédit).
-3. Pose ta question ! Choisis le modèle en haut :
-   - **Nova Pro** (Claude Opus 5.5) — le plus intelligent
-   - **Nova Rapide** (Claude Sonnet 5.5) — rapide et très capable
-   - **Nova Éclair** (Claude Haiku 5.5) — ultra rapide et économique
+1. Ouvre le site : **https://zoro557944.github.io/Nova-AI/**
+2. Pose ta question, c'est tout ! **Aucune clé API n'est nécessaire.**
+   - **Mode gratuit (par défaut)** : au premier message, une fenêtre [Puter](https://puter.com) te demande de créer un compte gratuit
+     ou de te connecter. C'est ce service qui fournit l'IA gratuitement (avec une limite d'utilisation fixée par Puter).
+   - **Mode Pro (facultatif)** : colle une clé API Claude dans ⚙️ Réglages (à créer sur [console.anthropic.com](https://console.anthropic.com/settings/keys))
+     pour débloquer la recherche web intégrée et le choix du modèle :
+     - **Nova Pro** (Claude Opus 5.5) — le plus intelligent
+     - **Nova Rapide** (Claude Sonnet 5.5) — rapide et très capable
+     - **Nova Éclair** (Claude Haiku 5.5) — ultra rapide et économique
 
 > 🔒 Ta clé, ta mémoire et tes conversations sont stockées **uniquement dans ton navigateur** (localStorage).
 > La clé n'est envoyée qu'à `api.anthropic.com`. Ne partage pas ton navigateur ou ta sauvegarde avec quelqu'un en qui tu n'as pas confiance.
@@ -53,7 +55,8 @@ python3 -m http.server 8000
 index.html            Page principale
 css/style.css         Design
 js/app.js             Interface (conversations, réglages, mémoire, voix)
-js/nova.js            Personnalité de Nova + boucle d'appel à l'API Claude
+js/nova.js            Personnalité de Nova + boucle d'appel à l'API Claude (mode Pro)
+js/free.js            Mode gratuit sans clé (Puter.js)
 js/tools.js           Outils : recherche web, Wikipédia, Google, mémoire
 js/store.js           Stockage local (réglages, mémoire, conversations)
 js/vendor/libs.js     SDK Anthropic + marked + DOMPurify (pré-assemblés)

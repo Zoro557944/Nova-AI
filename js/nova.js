@@ -120,6 +120,18 @@ export async function sendMessage({ conv, settings, userContent, ui, signal }) {
   if (!conv.system) conv.system = buildSystemPrompt(settings);
   if (!conv.tools) conv.tools = buildTools(settings);
 
+  // Conversation commencée en mode gratuit : on reprend le fil à partir du texte affiché.
+  if (!conv.messages.length && conv.display.length > 1) {
+    for (const d of conv.display.slice(0, -1)) {
+      if (!d.text) continue;
+      const last = conv.messages[conv.messages.length - 1];
+      if (last?.role === d.role) last.content += "\n\n" + d.text;
+      else conv.messages.push({ role: d.role, content: d.text });
+    }
+    if (conv.messages[0]?.role !== "user") conv.messages.shift();
+    if (conv.messages[conv.messages.length - 1]?.role === "user") conv.messages.pop();
+  }
+
   const client = makeClient(settings.apiKey);
   const checkpoint = conv.messages.length;
   conv.messages.push({ role: "user", content: userContent });
