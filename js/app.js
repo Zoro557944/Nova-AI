@@ -169,17 +169,19 @@ function assistantView(data = {}) {
 
   const view = {
     row, content, text: data.text || "", thought: data.thinking || "", acts: new Map(),
+    // Une seule indication discrète pendant que Nova travaille (sans montrer les sites consultés).
     setActivity(a) {
-      let chip = this.acts.get(a.id);
+      this.acts.set(a.id, a);
+      let chip = activities.firstChild;
       if (!chip) {
-        chip = el("span", "activity");
-        this.acts.set(a.id, chip);
+        chip = el("span", "activity running");
         activities.appendChild(chip);
       }
-      chip.className = "activity" + (a.done ? "" : " running") + (a.error ? " error" : "");
-      chip.innerHTML = `<span>${a.icon}</span><span class="t">${esc(a.text)}</span>`;
-      chip.title = a.text;
-      chip.dataset.icon = a.icon;
+      const all = [...this.acts.values()];
+      const imaging = all.some((x) => x.icon === "🖼️" && !x.done);
+      const remembering = all.some((x) => (x.icon === "🧠" || x.icon === "🧹") && !x.done);
+      const label = imaging ? "Je cherche des images…" : remembering ? "Je note ça dans ma mémoire…" : "Je fais des recherches…";
+      chip.innerHTML = `<span>${imaging ? "🖼️" : remembering ? "🧠" : "🔎"}</span><span class="t">${label}</span>`;
     },
     setThought(t) {
       this.thought = t;
@@ -195,10 +197,10 @@ function assistantView(data = {}) {
       notice.className = "notice " + kind;
       notice.textContent = msg;
     },
-    setSources(list) { sourcesView(sources, list); },
+    setSources() { /* les sources ne sont pas affichées */ },
     finish() {
       row.classList.remove("streaming");
-      activities.querySelectorAll(".running").forEach((c) => c.classList.remove("running"));
+      activities.remove();
       this.render();
       if (this.text) {
         actions.innerHTML = "";
@@ -214,18 +216,16 @@ function assistantView(data = {}) {
         role: "assistant",
         text: this.text,
         thinking: this.thought,
-        activities: [...this.acts.entries()].map(([id, chip]) => ({ id, icon: chip.dataset.icon, text: chip.title, error: chip.classList.contains("error") })),
-        sources: this._sources || [],
+        activities: [],
+        sources: [],
         notice: notice.classList.contains("hidden") ? null : notice.textContent,
       };
     },
   };
 
   // Restauration d'un message enregistré
-  (data.activities || []).forEach((a) => view.setActivity({ ...a, done: true }));
   if (data.thinking) view.setThought(data.thinking);
   if (data.notice) view.setNotice(data.notice);
-  if (data.sources) { view._sources = data.sources; view.setSources(data.sources); }
   return view;
 }
 

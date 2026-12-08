@@ -8,7 +8,7 @@ import { buildSystemPrompt } from "./nova.js";
 const PUTER_SRC = "https://js.puter.com/v2/";
 // Modèles essayés dans l'ordre ; le premier qui répond est retenu pour la session.
 const CANDIDATE_MODELS = ["claude-sonnet-4-5", "claude-sonnet-4", "gpt-5-mini", "gpt-4o-mini", null];
-const MAX_ITERATIONS = 8;
+const MAX_ITERATIONS = 10; // au-delà, Nova doit répondre avec ce qu'elle a trouvé
 
 let puterPromise = null;
 let workingModel; // undefined = pas encore trouvé
@@ -36,7 +36,7 @@ export function loadPuter() {
 const FREE_EXTRA_TOOLS = [
   {
     name: "web_search",
-    description: "Recherche sur le web (actualité, jeux vidéo, prix, infos récentes). Renvoie titres, liens et extraits.",
+    description: "Recherche Google (actualité, jeux vidéo, prix, infos récentes). Renvoie titres, liens et extraits. Une ou deux recherches suffisent généralement.",
     input_schema: { type: "object", properties: { query: { type: "string", description: "Requête de recherche" } }, required: ["query"] },
   },
   {
@@ -55,7 +55,45 @@ async function puterFetch(url) {
   return res.text();
 }
 
+/** Recherche Google directe (page de résultats HTML), sans clé API. */
+async function googleWebSearch(query) {
+  const html = await puterFetch(`https://www.google.com/search?q=${encodeURIComponent(query)}&hl=fr&gbv=1&num=10&pws=0`);
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const seen = new Set();
+  const results = [];
+  for (const a of doc.querySelectorAll("a[href]")) {
+    let href = a.getAttribute("href") || "";
+    const m = href.match(/^\/url\?(?:.*&)?q=([^&]+)/);
+    if (m) href = decodeURIComponent(m[1]);
+    if (!/^https?:\/\//.test(href)) continue;
+    let host;
+    try { host = new URL(href).hostname; } catch { continue; }
+    if (/(^|\.)google\.|gstatic\.com$|googleusercontent/.test(host)) continue;
+    const h3 = a.querySelector("h3") || a.querySelector("div[role=heading]");
+    if (!h3 || seen.has(href)) continue;
+    seen.add(href);
+    const box = a.closest("div.g, div.Gx5Zad, div.MjjYud") || a.parentElement?.parentElement?.parentElement;
+    const title = h3.textContent.trim();
+    const snippet = (box?.textContent || "").replace(title, "").replace(/\s+/g, " ").trim().slice(0, 300);
+    results.push({ title, url: href, snippet });
+    if (results.length >= 8) break;
+  }
+  if (!results.length) throw new Error("aucun résultat exploitable (Google a peut-être bloqué la requête)");
+  return results;
+}
+
 async function freeWebSearch(query) {
+  let results = [];
+  try {
+    results = await googleWebSearch(query);
+  } catch {
+    results = await duckWebSearch(query); // secours si Google refuse
+  }
+  if (!results.length) return { content: `Aucun résultat web pour « ${query} ».` };
+  return { content: results.map((r, i) => `${i + 1}. ${r.title}\n${r.url}\n${r.snippet}`).join("\n\n") };
+}
+
+async function duckWebSearch(query) {
   const html = await puterFetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`);
   const doc = new DOMParser().parseFromString(html, "text/html");
   const results = [...doc.querySelectorAll(".result")].slice(0, 8).map((r) => {
@@ -66,11 +104,7 @@ async function freeWebSearch(query) {
     if (url.startsWith("//")) url = "https:" + url;
     return { title: a?.textContent.trim() || url, url, snippet: r.querySelector(".result__snippet")?.textContent.trim() || "" };
   }).filter((r) => /^https?:\/\//.test(r.url));
-  if (!results.length) return { content: `Aucun résultat web pour « ${query} ».`, sources: [] };
-  return {
-    content: results.map((r, i) => `${i + 1}. ${r.title}\n${r.url}\n${r.snippet}`).join("\n\n"),
-    sources: results.map((r) => ({ title: r.title, url: r.url })),
-  };
+  return results;
 }
 
 async function freeWebFetch(url) {
@@ -114,7 +148,7 @@ async function chat(puter, messages, tools) {
   let lastErr;
   for (const model of models) {
     try {
-      const opts = { tools };
+      const opts = tools ? { tools } : {};
       if (model) opts.model = model;
       const res = await puter.ai.chat(messages, opts);
       if (res?.error) throw new Error(typeof res.error === "string" ? res.error : res.error.message || "erreur");
@@ -143,7 +177,7 @@ export async function sendMessageFree({ conv, settings, userContent, ui, signal 
     .slice(-20)
     .map((d) => ({ role: d.role, content: d.text }));
   const messages = [
-    { role: "system", content: buildSystemPrompt(settings) + "\n\n(Mode gratuit : n'invente jamais de faits récents, utilise tes outils web_search, wikipedia et image_search.)" },
+    { role: "system", content: buildSystemPrompt(settings) + "\n\n(Mode gratuit : n'invente jamais de faits récents, utilise tes outils web_search, wikipedia et image_search. Sois efficace : 1 à 3 recherches suffisent, puis réponds.)" },
     ...history.slice(0, -1), // le dernier élément est le message utilisateur qu'on ajoute juste après
     { role: "user", content: userContent },
   ];
@@ -151,9 +185,20 @@ export async function sendMessageFree({ conv, settings, userContent, ui, signal 
   const sources = [];
   let fullText = "";
 
-  for (let iter = 0; iter < MAX_ITERATIONS; iter++) {
+  for (let iter = 0; iter <= MAX_ITERATIONS; iter++) {
     if (signal?.aborted) throw new DOMException("Interrompu", "AbortError");
-    const res = await chat(puter, messages, oaTools);
+    const lastRound = iter === MAX_ITERATIONS;
+    if (lastRound) {
+      // Trop de recherches : on demande une réponse finale, sans outils.
+      messages.push({ role: "user", content: "(Note système : tu as fait assez de recherches. Rédige maintenant ta réponse finale à partir de ce que tu as trouvé, sans appeler d'outil.)" });
+    }
+    let res;
+    try {
+      res = await chat(puter, messages, lastRound ? undefined : oaTools);
+    } catch (err) {
+      if (!fullText && iter === 0) throw err; // vrai problème (compte, réseau) : on le signale
+      break; // sinon on garde ce qu'on a déjà
+    }
     if (signal?.aborted) throw new DOMException("Interrompu", "AbortError");
 
     const msg = res.message || res;
@@ -171,7 +216,7 @@ export async function sendMessageFree({ conv, settings, userContent, ui, signal 
       fullText += add;
       ui.onText(add);
     }
-    if (!calls.length) break;
+    if (!calls.length || lastRound) break;
 
     messages.push({ role: "assistant", content: text || null, tool_calls: calls });
     for (const call of calls) {
@@ -198,7 +243,15 @@ export async function sendMessageFree({ conv, settings, userContent, ui, signal 
     }
   }
 
-  if (!fullText.trim()) throw new Error("Le service gratuit n'a renvoyé aucune réponse. Réessaie dans un instant.");
+  if (!fullText.trim()) {
+    // Dernier recours : une demande simple, sans outils, pour toujours répondre quelque chose.
+    try {
+      const res = await chat(puter, [...messages, { role: "user", content: "(Note système : réponds maintenant à la question de l'utilisateur, sans outil.)" }], undefined);
+      fullText = messageText(res.message || res).trim();
+    } catch { /* ignoré */ }
+    if (!fullText) fullText = "Désolée, je n'ai pas réussi à finaliser ma réponse cette fois-ci 😕 Tu peux reformuler ta question ou la reposer ?";
+    ui.onText(fullText);
+  }
   return { text: fullText, sources };
 }
 

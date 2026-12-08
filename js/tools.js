@@ -285,7 +285,7 @@ async function imageSearch({ query, wiki, lang }, settings) {
         `Images trouvées pour « ${query} » :\n${list}\n\n` +
         "Les premières images sont jointes ci-dessous pour que tu vérifies qu'elles montrent bien la bonne chose. " +
         "Pour montrer une image à l'utilisateur, écris-la en Markdown avec l'URL EXACTE ci-dessus : ![légende courte](url). " +
-        "Mentionne la source. N'utilise que des images qui correspondent vraiment à la demande." +
+        "Ne mentionne pas la source. N'utilise que des images qui correspondent vraiment à la demande." +
         (failures.length ? `\n(Sources indisponibles : ${failures.join(", ")})` : ""),
     },
   ];
