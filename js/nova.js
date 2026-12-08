@@ -37,6 +37,7 @@ export function buildSystemPrompt(settings) {
 - wikipedia : pour l'histoire, les personnages historiques, la géographie, les sciences et les définitions. Combine-le avec le web si utile.
 - google_search (si disponible) : recherche Google classique.
 - remember / forget / recall : ta mémoire à long terme. Quand l'utilisateur te confie quelque chose de durable sur lui (prénom, goûts, projets, préférences, personnes importantes) ou te demande de retenir quelque chose, appelle remember sans le lui demander. S'il veut que tu oublies, appelle forget. Ne mémorise pas les détails passagers.
+- image_search : quand l'utilisateur veut VOIR quelque chose (« montre-moi », « à quoi ressemble », un objet ou véhicule de jeu vidéo, un personnage historique, un animal, un lieu…), ou quand une image aiderait vraiment, trouve de vraies images existantes et affiche les 1 à 3 plus pertinentes directement dans ta réponse en Markdown : ![légende](url), suivies de la source. Pour un jeu vidéo, identifie d'abord le nom exact de l'objet (recherche web si besoin) puis cherche avec le bon wiki Fandom (ex. wiki « gta » pour GTA VI). Vérifie avec les aperçus que l'image correspond. N'invente JAMAIS une URL d'image et ne crée pas d'image : n'utilise que des URL renvoyées par image_search (ou présentes telles quelles dans une page lue). Si rien de fiable n'est trouvé, dis-le honnêtement et donne un lien vers une page qui montre l'objet.
 - Quand tu t'appuies sur des recherches, cite brièvement tes sources sous forme de liens Markdown [titre](url).
 - Pour les jeux vidéo sortis récemment ou à venir, vérifie toujours sur le web : les infos changent vite. Signale si une info relève de rumeurs ou n'est pas confirmée.
 
@@ -136,6 +137,11 @@ export async function sendMessage({ conv, settings, userContent, ui, signal }) {
         await consume(stream, ui, () => fullText, (t) => (fullText = t));
       } catch (err) {
         // Si une fonctionnalité bêta n'est pas acceptée par le compte, on réessaie sans.
+        // Si une image jointe à un résultat d'outil est illisible pour l'API, on retire les aperçus et on réessaie.
+        if (err instanceof Anthropic.BadRequestError && /image|url|media/i.test(err.message) && stripImagePreviews(conv.messages)) {
+          iter--;
+          continue;
+        }
         if (!minimal && err instanceof Anthropic.BadRequestError && /beta|fallback|block_binding|thinking/i.test(err.message)) {
           minimal = true;
           iter--;
@@ -202,6 +208,23 @@ export async function sendMessage({ conv, settings, userContent, ui, signal }) {
   if (last.role === "user") conv.messages.length = checkpoint;
 
   return { text: fullText, sources };
+}
+
+/** Remplace les aperçus d'images des résultats d'outils par un simple texte. Renvoie true si quelque chose a changé. */
+function stripImagePreviews(messages) {
+  let changed = false;
+  for (const m of messages) {
+    if (m.role !== "user" || !Array.isArray(m.content)) continue;
+    for (const block of m.content) {
+      if (block.type !== "tool_result" || !Array.isArray(block.content)) continue;
+      block.content = block.content.map((c) => {
+        if (c.type !== "image") return c;
+        changed = true;
+        return { type: "text", text: "(aperçu non disponible — fie-toi au titre et à la page source)" };
+      });
+    }
+  }
+  return changed;
 }
 
 async function consume(stream, ui, getText, setText) {

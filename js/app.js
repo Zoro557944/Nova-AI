@@ -24,10 +24,10 @@ const state = {
 
 const SUGGESTIONS = [
   { t: "🏛️ Histoire", q: "Raconte-moi la vie de Napoléon Bonaparte en 10 moments clés." },
-  { t: "🚗 Jeux vidéo", q: "Comment obtenir les voitures les plus rares dans GTA 6 ? Fais une recherche." },
+  { t: "⌚ Jeux vidéo", q: "Quelle est la montre la plus rare de GTA 6 ? Montre-la-moi en image." },
   { t: "🔭 Sciences", q: "Explique-moi simplement ce qu'est un trou noir, puis va plus loin." },
   { t: "📰 Actualité", q: "Quelles sont les grandes actualités du jour ?" },
-  { t: "💡 Conseil", q: "Aide-moi à organiser une semaine productive sans m'épuiser." },
+  { t: "🚗 Montre-moi", q: "Montre-moi les 3 voitures les plus rapides de GTA 6, avec une image de chacune." },
   { t: "🧠 Fais connaissance", q: "Salut Nova ! Pose-moi quelques questions pour mieux me connaître." },
 ];
 
@@ -39,12 +39,41 @@ function renderMarkdown(target, text) {
     a.target = "_blank";
     a.rel = "noopener noreferrer";
   });
+  target.querySelectorAll("img").forEach((img) => {
+    if (!/^https:\/\//i.test(img.getAttribute("src") || "")) return img.remove();
+    img.loading = "lazy";
+    img.decoding = "async";
+    // Si l'image est dans un lien, on garde le lien pour la légende mais le clic ouvre la visionneuse.
+    const anchor = img.closest("a");
+    const fig = el("figure", "md-figure");
+    (anchor || img).replaceWith(fig);
+    fig.appendChild(img);
+    const caption = img.alt || img.title;
+    if (caption) {
+      const fc = el("figcaption");
+      fc.textContent = caption;
+      fig.appendChild(fc);
+    }
+    img.onerror = () => fig.classList.add("broken");
+    img.onclick = () => openLightbox(img.src, caption, anchor?.href);
+  });
   target.querySelectorAll("pre").forEach((pre) => {
     const b = el("button", "copy-code", "Copier");
     b.type = "button";
     b.onclick = () => copy(pre.querySelector("code")?.innerText || pre.innerText, b);
     pre.appendChild(b);
   });
+}
+
+function openLightbox(src, caption, link) {
+  const box = $("#lightbox");
+  const img = box.querySelector("img");
+  img.src = src;
+  img.alt = caption || "";
+  box.querySelector(".lb-caption").textContent = caption || "";
+  const a = box.querySelector(".lb-open");
+  a.href = link || src;
+  box.showModal();
 }
 
 function copy(text, btn) {
@@ -636,6 +665,7 @@ function bind() {
 
   // Mémoire
   $("#openMemory").onclick = () => { closeSidebar(); renderMemories(); $("#memoryModal").showModal(); };
+  $("#lightbox").onclick = (e) => { if (!e.target.closest(".lb-open")) $("#lightbox").close(); };
   $("#closeMemory").onclick = () => $("#memoryModal").close();
   $("#addMemoryForm").onsubmit = (e) => {
     e.preventDefault();

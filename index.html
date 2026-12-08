@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Nova — ton assistante IA</title>
   <meta name="description" content="Nova, une assistante IA qui répond à toutes tes questions, cherche sur le web et Wikipédia, et se souvient de toi." />
+  <!-- Pas de « Referer » : beaucoup de sites (wikis Fandom…) bloquent les images intégrées sinon -->
+  <meta name="referrer" content="no-referrer" />
   <meta name="theme-color" content="#0b0d17" />
   <link rel="icon" href="assets/nova.svg" type="image/svg+xml" />
   <link rel="manifest" href="manifest.webmanifest" />
@@ -53,7 +55,7 @@
         <div class="welcome" id="welcome">
           <div class="orb" aria-hidden="true"><span></span></div>
           <h1 id="greeting">Salut, moi c'est Nova ✨</h1>
-          <p class="subtitle">Pose-moi n'importe quelle question — simple ou complexe. Je peux chercher sur le web, fouiller Wikipédia et je me souviens de toi.</p>
+          <p class="subtitle">Pose-moi n'importe quelle question — simple ou complexe. Je peux chercher sur le web, fouiller Wikipédia, te montrer des images et je me souviens de toi.</p>
           <div class="suggestions" id="suggestions"></div>
         </div>
         <div class="messages" id="messages"></div>
@@ -170,6 +172,15 @@
       <footer class="modal-foot">
         <button type="button" class="btn danger" id="clearMemory">Tout oublier</button>
       </footer>
+    </div>
+  </dialog>
+
+  <!-- ============ Visionneuse d'images ============ -->
+  <dialog class="lightbox" id="lightbox">
+    <img alt="" />
+    <div class="lb-bar">
+      <span class="lb-caption"></span>
+      <a class="lb-open" target="_blank" rel="noopener noreferrer">Ouvrir la source ↗</a>
     </div>
   </dialog>
 

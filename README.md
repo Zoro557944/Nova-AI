@@ -7,6 +7,7 @@ Elle peut **chercher sur le web**, fouiller **Wikipédia**, utiliser **Google** 
 
 - 💬 **Interface moderne** : thème sombre/clair, fonctionne sur ordinateur et mobile, réponses en direct (streaming), Markdown, tableaux, code.
 - 🔎 **Recherche web intégrée** : actualité, astuces de jeux vidéo (ex. GTA VI), prix, sorties… avec les sources affichées.
+- 🖼️ **Vraies images** : demande « montre-moi la montre la plus rare de GTA 6 » et Nova affiche l'image trouvée (wikis Fandom des jeux, Wikipédia, Wikimedia Commons, Google Images si configuré), avec la source. Clique pour agrandir.
 - 📚 **Wikipédia** : histoire, personnages historiques, sciences, géographie (langue au choix).
 - 🌐 **Google** (optionnel) : ajoute ta clé *Google Custom Search* dans les réglages.
 - 🧠 **Mémoire à long terme** : Nova retient ce que tu lui dis sur toi (prénom, goûts, projets) et s'en sert dans toutes les conversations. Tu peux voir, modifier et effacer ses souvenirs.

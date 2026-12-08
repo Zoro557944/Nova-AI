@@ -225,6 +225,22 @@ input, textarea, select { font: inherit; color: inherit; }
 .md th { background: var(--panel-2); }
 .md hr { border: none; border-top: 1px solid var(--border); margin: 1.4em 0; }
 .md img { max-width: 100%; border-radius: 10px; }
+.md-figure {
+  display: inline-flex; flex-direction: column; vertical-align: top;
+  max-width: min(100%, 360px); margin: .5em 10px .5em 0;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+  animation: rise .3s ease-out;
+}
+.md-figure img { display: block; width: 100%; max-height: 340px; object-fit: contain; background: var(--code-bg); border-radius: 0; cursor: zoom-in; transition: transform .2s; }
+.md-figure img:hover { transform: scale(1.02); }
+.md-figure figcaption { font-size: .8rem; color: var(--muted); padding: 7px 10px; line-height: 1.35; }
+.md-figure.broken { display: none; }
+
+.lightbox { border: none; padding: 0; background: transparent; max-width: 94vw; max-height: 94dvh; overflow: visible; }
+.lightbox::backdrop { background: #000d; backdrop-filter: blur(6px); }
+.lightbox img { display: block; max-width: 94vw; max-height: 84dvh; object-fit: contain; border-radius: 12px; box-shadow: var(--shadow); cursor: zoom-out; }
+.lightbox .lb-bar { display: flex; gap: 14px; align-items: center; justify-content: space-between; color: #fff; padding: 10px 4px; font-size: .9rem; }
+.lightbox .lb-open { color: #c4b5fd; white-space: nowrap; }
 
 .sources { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px; }
 .sources-label { width: 100%; font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
