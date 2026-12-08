@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Nova — ton assistante IA</title>
+  <meta name="description" content="Nova, une assistante IA qui répond à toutes tes questions, cherche sur le web et Wikipédia, et se souvient de toi." />
+  <meta name="theme-color" content="#0b0d17" />
+  <link rel="icon" href="assets/nova.svg" type="image/svg+xml" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- ============ Barre latérale ============ -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <img src="assets/nova.svg" alt="" class="brand-logo" />
+        <span class="brand-name">Nova</span>
+        <button class="icon-btn only-mobile" id="closeSidebar" title="Fermer" aria-label="Fermer le menu">✕</button>
+      </div>
+
+      <button class="new-chat" id="newChat">
+        <span>＋</span> Nouvelle conversation
+      </button>
+
+      <div class="conv-search">
+        <input type="search" id="convSearch" placeholder="Rechercher une conversation…" aria-label="Rechercher une conversation" />
+      </div>
+
+      <nav class="conv-list" id="convList" aria-label="Conversations"></nav>
+
+      <div class="sidebar-footer">
+        <button class="side-btn" id="openMemory">🧠 <span>Mémoire de Nova</span> <span class="badge" id="memoryCount">0</span></button>
+        <button class="side-btn" id="openSettings">⚙️ <span>Réglages</span></button>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+
+    <!-- ============ Zone principale ============ -->
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn only-mobile" id="openSidebar" aria-label="Ouvrir le menu">☰</button>
+        <div class="model-picker">
+          <select id="modelSelect" aria-label="Modèle"></select>
+        </div>
+        <div class="topbar-right">
+          <button class="icon-btn" id="themeToggle" title="Changer de thème" aria-label="Changer de thème">🌙</button>
+        </div>
+      </header>
+
+      <section class="chat" id="chat" aria-live="polite">
+        <div class="welcome" id="welcome">
+          <div class="orb" aria-hidden="true"><span></span></div>
+          <h1 id="greeting">Salut, moi c'est Nova ✨</h1>
+          <p class="subtitle">Pose-moi n'importe quelle question — simple ou complexe. Je peux chercher sur le web, fouiller Wikipédia et je me souviens de toi.</p>
+          <div class="suggestions" id="suggestions"></div>
+        </div>
+        <div class="messages" id="messages"></div>
+      </section>
+
+      <footer class="composer-wrap">
+        <form class="composer" id="composer">
+          <button type="button" class="icon-btn mic" id="micBtn" title="Dicter (micro)" aria-label="Dicter au micro">🎙️</button>
+          <textarea id="input" rows="1" placeholder="Demande-moi n'importe quoi…" aria-label="Message"></textarea>
+          <button type="submit" class="send" id="sendBtn" title="Envoyer" aria-label="Envoyer">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg>
+          </button>
+          <button type="button" class="send stop hidden" id="stopBtn" title="Arrêter" aria-label="Arrêter la réponse">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
+          </button>
+        </form>
+        <p class="disclaimer">Nova peut se tromper : vérifie les informations importantes. Tes données restent dans ton navigateur.</p>
+      </footer>
+    </main>
+  </div>
+
+  <!-- ============ Réglages ============ -->
+  <dialog class="modal" id="settingsModal">
+    <form method="dialog" class="modal-body" id="settingsForm">
+      <header class="modal-head">
+        <h2>⚙️ Réglages</h2>
+        <button class="icon-btn" value="cancel" aria-label="Fermer">✕</button>
+      </header>
+
+      <div class="onboarding hidden" id="onboarding">
+        <p><strong>Bienvenue !</strong> Pour réveiller Nova, il lui faut une clé API Claude (Anthropic). C'est rapide :</p>
+        <ol>
+          <li>Va sur <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> et crée un compte.</li>
+          <li>Ajoute un peu de crédit, puis clique sur <em>Create Key</em>.</li>
+          <li>Colle la clé ci-dessous. Elle reste uniquement dans ton navigateur.</li>
+        </ol>
+      </div>
+
+      <label class="field">
+        <span>Clé API Claude</span>
+        <div class="row">
+          <input type="password" id="apiKey" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" />
+          <button type="button" class="btn ghost" id="toggleKey">👁️</button>
+        </div>
+        <small id="keyStatus" class="hint">Stockée localement, envoyée uniquement à api.anthropic.com.</small>
+      </label>
+
+      <label class="field">
+        <span>Comment dois-je t'appeler ?</span>
+        <input type="text" id="userName" placeholder="Ton prénom (facultatif)" maxlength="40" />
+      </label>
+
+      <div class="grid2">
+        <label class="field">
+          <span>Profondeur de réflexion</span>
+          <select id="effort">
+            <option value="low">Rapide</option>
+            <option value="medium">Équilibrée</option>
+            <option value="high">Approfondie</option>
+            <option value="xhigh">Très approfondie</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Langue Wikipédia préférée</span>
+          <select id="wikiLang">
+            <option value="fr">Français</option>
+            <option value="en">Anglais</option>
+            <option value="es">Espagnol</option>
+            <option value="de">Allemand</option>
+            <option value="it">Italien</option>
+            <option value="pt">Portugais</option>
+          </select>
+        </label>
+      </div>
+
+      <label class="check"><input type="checkbox" id="showThinking" /> Afficher le raisonnement de Nova</label>
+      <label class="check"><input type="checkbox" id="autoSpeak" /> Lire les réponses à voix haute automatiquement</label>
+
+      <details class="advanced">
+        <summary>🌐 Recherche Google (optionnel)</summary>
+        <p class="hint">Nova cherche déjà sur le web sans configuration. Si tu veux en plus de vrais résultats Google, crée une clé <a href="https://developers.google.com/custom-search/v1/introduction" target="_blank" rel="noopener">Custom Search API</a> et un moteur sur <a href="https://programmablesearchengine.google.com/" target="_blank" rel="noopener">Programmable Search</a> (option « Rechercher sur l'ensemble du Web »).</p>
+        <label class="field"><span>Clé API Google</span><input type="password" id="googleKey" autocomplete="off" spellcheck="false" /></label>
+        <label class="field"><span>ID du moteur (cx)</span><input type="text" id="googleCx" autocomplete="off" spellcheck="false" /></label>
+      </details>
+
+      <details class="advanced">
+        <summary>💾 Données</summary>
+        <div class="row wrap">
+          <button type="button" class="btn ghost" id="exportBtn">Exporter (sauvegarde)</button>
+          <label class="btn ghost file-btn">Importer<input type="file" id="importFile" accept="application/json" hidden /></label>
+          <button type="button" class="btn danger" id="wipeChats">Effacer les conversations</button>
+        </div>
+      </details>
+
+      <footer class="modal-foot">
+        <button type="button" class="btn primary" id="saveSettings">Enregistrer</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ============ Mémoire ============ -->
+  <dialog class="modal" id="memoryModal">
+    <div class="modal-body">
+      <header class="modal-head">
+        <h2>🧠 Mémoire de Nova</h2>
+        <button class="icon-btn" id="closeMemory" aria-label="Fermer">✕</button>
+      </header>
+      <p class="hint">Ce que Nova a retenu sur toi. Elle s'en sert dans toutes les nouvelles conversations. Tu peux modifier, ajouter ou supprimer des souvenirs.</p>
+      <form class="row" id="addMemoryForm">
+        <input type="text" id="newMemory" placeholder="Ajouter un souvenir, ex. « J'adore les voitures de sport »" />
+        <button class="btn primary" type="submit">Ajouter</button>
+      </form>
+      <ul class="memory-list" id="memoryList"></ul>
+      <footer class="modal-foot">
+        <button type="button" class="btn danger" id="clearMemory">Tout oublier</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

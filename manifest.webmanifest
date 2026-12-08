@@ -1,0 +1,9 @@
+{
+  "name": "Nova — assistante IA",
+  "short_name": "Nova",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b0d17",
+  "theme_color": "#0b0d17",
+  "icons": [{ "src": "assets/nova.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
