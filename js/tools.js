@@ -2,7 +2,7 @@
 // - Outils serveur (exécutés chez Anthropic) : recherche web et lecture de pages.
 // - Outils client (exécutés ici, dans le navigateur) : Wikipédia, Google, mémoire.
 
-import { addMemory, forgetMatching, getMemories } from "./store.js";
+import { addMemory, forgetMatching, getMemories } from "./store.js?v=20261209a";
 
 const MAX_CHARS = 9000;
 
@@ -86,6 +86,51 @@ export function buildTools(settings) {
       },
       eager_input_streaming: true,
     },
+    {
+      name: "weather",
+      description:
+        "Météo actuelle et prévisions (jusqu'à 7 jours) pour une ville ou un lieu : température, ressenti, pluie, vent, conditions. " +
+        "À utiliser pour toute question sur le temps qu'il fait ou qu'il fera.",
+      input_schema: {
+        type: "object",
+        properties: {
+          location: { type: "string", description: "Ville ou lieu, ex. « Paris » ou « Lyon, France »" },
+          days: { type: "integer", description: "Nombre de jours de prévision (1 à 7)" },
+        },
+        required: ["location"],
+        additionalProperties: false,
+      },
+      eager_input_streaming: true,
+    },
+    {
+      name: "exchange_rate",
+      description: "Convertit un montant d'une devise à une autre avec les taux de change officiels du jour (BCE). Codes ISO : EUR, USD, GBP, CHF, CAD, JPY…",
+      input_schema: {
+        type: "object",
+        properties: {
+          amount: { type: "number", description: "Montant à convertir" },
+          from: { type: "string", description: "Devise de départ, ex. EUR" },
+          to: { type: "string", description: "Devise d'arrivée, ex. USD" },
+        },
+        required: ["amount", "from", "to"],
+        additionalProperties: false,
+      },
+      eager_input_streaming: true,
+    },
+    {
+      name: "run_javascript",
+      description:
+        "Exécute du code JavaScript dans un bac à sable isolé et renvoie le résultat. Utilise-le pour tout calcul exact ou un peu long " +
+        "(maths, pourcentages, statistiques, conversions d'unités, dates, intérêts, analyse de données d'un fichier, génération de listes…). " +
+        "Utilise console.log() pour afficher les résultats ; la valeur de la dernière expression est aussi renvoyée. Pas d'accès au réseau ni à la page.",
+      input_schema: {
+        type: "object",
+        properties: { code: { type: "string", description: "Code JavaScript à exécuter" } },
+        required: ["code"],
+        additionalProperties: false,
+      },
+      eager_input_streaming: true,
+    },
   ];
 
   if (settings.googleKey && settings.googleCx) {
@@ -112,7 +157,8 @@ function validate(tool, input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return "entrée manquante ou invalide";
   const required = tool?.input_schema?.required || [];
   for (const key of required) {
-    if (typeof input[key] !== "string" || !input[key].trim()) return `champ « ${key} » manquant`;
+    const v = input[key];
+    if (v === undefined || v === null || (typeof v === "string" && !v.trim())) return `champ « ${key} » manquant`;
   }
   return null;
 }
@@ -158,6 +204,103 @@ async function googleSearch({ query }, settings) {
   };
 }
 
+
+
+/* ---------------- Météo (Open-Meteo, sans clé) ---------------- */
+
+const WEATHER_CODES = {
+  0: "ciel dégagé ☀️", 1: "plutôt dégagé 🌤️", 2: "partiellement nuageux ⛅", 3: "couvert ☁️", 45: "brouillard 🌫️", 48: "brouillard givrant 🌫️",
+  51: "bruine légère 🌦️", 53: "bruine 🌦️", 55: "bruine forte 🌧️", 56: "bruine verglaçante", 57: "bruine verglaçante forte",
+  61: "pluie faible 🌧️", 63: "pluie 🌧️", 65: "forte pluie 🌧️", 66: "pluie verglaçante", 67: "forte pluie verglaçante",
+  71: "neige faible 🌨️", 73: "neige 🌨️", 75: "forte neige ❄️", 77: "grains de neige", 80: "averses 🌦️", 81: "averses 🌧️", 82: "violentes averses ⛈️",
+  85: "averses de neige 🌨️", 86: "fortes averses de neige ❄️", 95: "orage ⛈️", 96: "orage avec grêle ⛈️", 99: "violent orage avec grêle ⛈️",
+};
+
+async function weather({ location, days }) {
+  const geo = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&format=json&name=${encodeURIComponent(location)}`).then((r) => r.json());
+  const place = geo?.results?.[0];
+  if (!place) return { content: `Lieu introuvable : « ${location} ». Essaie avec le nom de la ville seule.` };
+  const n = Math.min(7, Math.max(1, Number(days) || 3));
+  const url =
+    `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&timezone=auto&forecast_days=${n}` +
+    "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,precipitation" +
+    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,sunrise,sunset";
+  const w = await fetch(url).then((r) => r.json());
+  const c = w.current || {};
+  const name = [place.name, place.admin1, place.country].filter(Boolean).join(", ");
+  const lines = [
+    `Météo à ${name} (heure locale ${c.time || "?"}) :`,
+    `Maintenant : ${WEATHER_CODES[c.weather_code] || "?"}, ${c.temperature_2m}°C (ressenti ${c.apparent_temperature}°C), humidité ${c.relative_humidity_2m}%, vent ${c.wind_speed_10m} km/h, précipitations ${c.precipitation} mm.`,
+    "Prévisions :",
+  ];
+  const d = w.daily || {};
+  (d.time || []).forEach((day, i) => {
+    const label = new Date(day + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+    lines.push(
+      `- ${label} : ${WEATHER_CODES[d.weather_code[i]] || "?"}, ${d.temperature_2m_min[i]}°C → ${d.temperature_2m_max[i]}°C, ` +
+        `risque de pluie ${d.precipitation_probability_max[i] ?? "?"}% (${d.precipitation_sum[i]} mm), vent max ${d.wind_speed_10m_max[i]} km/h, ` +
+        `lever ${String(d.sunrise[i]).slice(11)}, coucher ${String(d.sunset[i]).slice(11)}`
+    );
+  });
+  return { content: lines.join("\n") };
+}
+
+/* ---------------- Devises (Frankfurter / BCE, sans clé) ---------------- */
+
+async function exchangeRate({ amount, from, to }) {
+  const a = Number(amount);
+  const f = String(from).trim().toUpperCase();
+  const t = String(to).trim().toUpperCase();
+  if (!isFinite(a) || !/^[A-Z]{3}$/.test(f) || !/^[A-Z]{3}$/.test(t)) return { content: "Montant ou codes de devise invalides (ex. 10, EUR, USD).", isError: true };
+  if (f === t) return { content: `${a} ${f} = ${a} ${t}` };
+  let data;
+  for (const base of ["https://api.frankfurter.dev/v1", "https://api.frankfurter.app"]) {
+    try {
+      const r = await fetch(`${base}/latest?amount=${a}&from=${f}&to=${t}`);
+      if (r.ok) { data = await r.json(); break; }
+    } catch { /* on essaie l'autre adresse */ }
+  }
+  if (!data?.rates?.[t]) return { content: `Taux indisponible pour ${f} → ${t} (devise non prise en charge ou service injoignable).`, isError: true };
+  return { content: `${a} ${f} = ${data.rates[t]} ${t} (taux officiel BCE du ${data.date}).` };
+}
+
+/* ---------------- Exécution de code (Web Worker isolé) ---------------- */
+
+const WORKER_SRC = `
+self.fetch = undefined; self.XMLHttpRequest = undefined; self.WebSocket = undefined; self.importScripts = undefined;
+self.onmessage = (e) => {
+  const logs = [];
+  const fmt = (v) => { try { return typeof v === "string" ? v : JSON.stringify(v, (k, x) => typeof x === "bigint" ? x.toString() + "n" : x, 2); } catch { return String(v); } };
+  const out = (...a) => logs.push(a.map(fmt).join(" "));
+  self.console = { log: out, info: out, warn: out, error: out, table: out };
+  try {
+    let result;
+    try { result = (0, eval)(e.data); }
+    catch (err) { if (err instanceof SyntaxError) result = (0, eval)("(async () => {" + e.data + "})()"); else throw err; }
+    Promise.resolve(result).then(
+      (r) => self.postMessage({ ok: true, logs, result: r === undefined ? undefined : fmt(r) }),
+      (err) => self.postMessage({ ok: false, logs, error: String(err && err.stack || err) })
+    );
+  } catch (err) { self.postMessage({ ok: false, logs, error: String(err && err.stack || err) }); }
+};`;
+
+function runJavascript({ code }) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(new Blob([WORKER_SRC], { type: "text/javascript" }));
+    const worker = new Worker(url);
+    const done = (res) => { clearTimeout(timer); worker.terminate(); URL.revokeObjectURL(url); resolve(res); };
+    const timer = setTimeout(() => done({ content: "Temps dépassé (8 s) : le code a été arrêté. Simplifie le calcul.", isError: true }), 8000);
+    worker.onmessage = (e) => {
+      const { ok, logs, result, error } = e.data;
+      let text = logs.length ? `Sortie :\n${logs.join("\n")}` : "";
+      if (ok && result !== undefined) text += `${text ? "\n" : ""}Résultat : ${result}`;
+      if (!ok) text += `${text ? "\n" : ""}Erreur : ${error}`;
+      done({ content: truncate(text || "(aucune sortie — utilise console.log)", 8000), isError: !ok });
+    };
+    worker.onerror = (e) => done({ content: `Erreur : ${e.message}`, isError: true });
+    worker.postMessage(String(code));
+  });
+}
 
 /* ---------------- Recherche d'images ---------------- */
 
@@ -312,6 +455,12 @@ export async function runClientTool(block, tools, settings) {
         const r = await wikipedia(input);
         return { content: r.text, sources: r.sources };
       }
+      case "weather":
+        return await weather(input);
+      case "exchange_rate":
+        return await exchangeRate(input);
+      case "run_javascript":
+        return await runJavascript(input);
       case "image_search":
         return await imageSearch(input, settings);
       case "google_search": {
@@ -348,6 +497,9 @@ export function describeTool(name, input = {}) {
     case "web_search": return { icon: "🔎", text: q ? `Recherche web : « ${q} »` : "Recherche sur le web…" };
     case "web_fetch": return { icon: "📄", text: q ? `Lecture : ${q}` : "Lecture d'une page…" };
     case "wikipedia": return { icon: "📚", text: q ? `Wikipédia : « ${q} »` : "Consultation de Wikipédia…" };
+    case "weather": return { icon: "🌦️", text: "Je regarde la météo" };
+    case "exchange_rate": return { icon: "💱", text: "Je convertis" };
+    case "run_javascript": return { icon: "🧮", text: "Je calcule" };
     case "image_search": return { icon: "🖼️", text: q ? `Images : « ${q} »` : "Recherche d'images…" };
     case "google_search": return { icon: "🌐", text: q ? `Google : « ${q} »` : "Recherche Google…" };
     case "remember": return { icon: "🧠", text: q ? `Je retiens : ${q}` : "Mémorisation…" };

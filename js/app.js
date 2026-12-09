@@ -1,9 +1,9 @@
 // Interface de Nova : conversations, rendu des messages, réglages, mémoire, voix.
 
-import { marked, DOMPurify } from "./vendor/libs.js";
-import * as store from "./store.js";
-import { MODELS, sendMessage, explainError, testApiKey } from "./nova.js";
-import { sendMessageFree, explainFreeError, loadPuter } from "./free.js";
+import { marked, DOMPurify } from "./vendor/libs.js?v=20261209a";
+import * as store from "./store.js?v=20261209a";
+import { MODELS, sendMessage, explainError, testApiKey } from "./nova.js?v=20261209a";
+import { sendMessageFree, explainFreeError, loadPuter } from "./free.js?v=20261209a";
 
 const isFree = () => !state.settings.apiKey;
 
@@ -111,11 +111,30 @@ function scrollDown(force = false) {
 
 /* ================= Vues des messages ================= */
 
-function userView(text) {
+function userView(text, files = []) {
   const row = el("div", "msg user");
-  const bubble = el("div", "bubble");
-  bubble.textContent = text;
-  row.appendChild(bubble);
+  if (files.length) {
+    const box = el("div", "bubble-files");
+    for (const f of files) {
+      if (f.thumb) {
+        const img = el("img");
+        img.src = f.thumb;
+        img.alt = f.name;
+        img.onclick = () => openLightbox(f.thumb, f.name);
+        box.appendChild(img);
+      } else {
+        const chip = el("span", "file-chip");
+        chip.textContent = `${f.kind === "pdf" ? "📕" : "📄"} ${f.name}`;
+        box.appendChild(chip);
+      }
+    }
+    row.appendChild(box);
+  }
+  if (text) {
+    const bubble = el("div", "bubble");
+    bubble.textContent = text;
+    row.appendChild(bubble);
+  }
   return row;
 }
 
@@ -177,11 +196,14 @@ function assistantView(data = {}) {
         chip = el("span", "activity running");
         activities.appendChild(chip);
       }
-      const all = [...this.acts.values()];
-      const imaging = all.some((x) => x.icon === "🖼️" && !x.done);
-      const remembering = all.some((x) => (x.icon === "🧠" || x.icon === "🧹") && !x.done);
-      const label = imaging ? "Je cherche des images…" : remembering ? "Je note ça dans ma mémoire…" : "Je fais des recherches…";
-      chip.innerHTML = `<span>${imaging ? "🖼️" : remembering ? "🧠" : "🔎"}</span><span class="t">${label}</span>`;
+      const LABELS = {
+        "🖼️": "Je cherche des images…", "🧠": "Je note ça dans ma mémoire…", "🧹": "Je mets à jour ma mémoire…", "💭": "Je fouille ma mémoire…",
+        "🌦️": "Je regarde la météo…", "💱": "Je convertis…", "🧮": "Je calcule…", "📚": "Je consulte Wikipédia…",
+      };
+      const running = [...this.acts.values()].filter((x) => !x.done);
+      const cur = running[running.length - 1] || a;
+      const icon = LABELS[cur.icon] ? cur.icon : "🔎";
+      chip.innerHTML = `<span>${icon}</span><span class="t">${LABELS[icon] || "Je fais des recherches…"}</span>`;
     },
     setThought(t) {
       this.thought = t;
@@ -237,14 +259,139 @@ function renderConversation() {
   $("#welcome").classList.toggle("hidden", !empty);
   if (empty) return;
   for (const item of conv.display) {
-    if (item.role === "user") box.appendChild(userView(item.text));
+    if (item.role === "user") box.appendChild(userView(item.text, item.files));
     else {
       const v = assistantView(item);
       box.appendChild(v.row);
       v.finish();
     }
   }
+  updateRegenerate();
   requestAnimationFrame(() => scrollDown(true));
+}
+
+/** Ajoute le bouton « Régénérer » sous la dernière réponse uniquement. */
+function updateRegenerate() {
+  document.querySelectorAll(".regen").forEach((b) => b.remove());
+  const rows = document.querySelectorAll("#messages .msg.assistant");
+  const last = rows[rows.length - 1];
+  const actions = last?.querySelector(".msg-actions");
+  if (!actions || !state.conv?.display.length || state.conv.display[state.conv.display.length - 1].role !== "assistant") return;
+  const b = el("button", "regen", "🔄 Régénérer");
+  b.title = "Obtenir une autre réponse";
+  b.onclick = regenerate;
+  actions.appendChild(b);
+}
+
+function regenerate() {
+  const conv = state.conv;
+  if (state.busy || !conv) return;
+  let idx = conv.display.length - 1;
+  while (idx >= 0 && conv.display[idx].role !== "user") idx--;
+  if (idx < 0) return;
+  const entry = conv.display[idx];
+  conv.display.length = idx;
+  if (Number.isInteger(entry.apiStart) && entry.apiStart <= conv.messages.length) conv.messages.length = entry.apiStart;
+  else conv.messages.length = 0; // sera reconstruit depuis l'affichage
+  store.saveConversation(conv);
+  renderConversation();
+  const atts = state.lastSent?.entry === entry ? state.lastSent.attachments : [];
+  send(entry.text, atts);
+}
+
+/* ================= Fichiers joints ================= */
+
+state.attachments = [];
+const TEXT_EXT = /\.(txt|md|csv|tsv|json|js|ts|py|html?|css|xml|ya?ml|java|c|cpp|cs|php|rb|go|rs|sql|log|ini|srt)$/i;
+const MAX_TEXT = 150000;
+
+function readAs(file, how) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r[how](file);
+  });
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+function resize(img, max, quality) {
+  const scale = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * scale);
+  c.height = Math.round(img.height * scale);
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", quality);
+}
+
+async function addFiles(fileList) {
+  for (const file of fileList) {
+    if (state.attachments.length >= 8) { toast("8 fichiers maximum par message"); break; }
+    try {
+      if (file.type.startsWith("image/")) {
+        const img = await loadImage(await readAs(file, "readAsDataURL"));
+        const full = resize(img, 1568, 0.85);
+        state.attachments.push({ kind: "image", name: file.name || "photo.jpg", mediaType: "image/jpeg", data: full.split(",")[1], dataUrl: full, thumb: resize(img, 240, 0.7) });
+      } else if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+        if (file.size > 20 * 1024 * 1024) { toast(`${file.name} : PDF trop lourd (20 Mo max)`); continue; }
+        const url = await readAs(file, "readAsDataURL");
+        state.attachments.push({ kind: "pdf", name: file.name, mediaType: "application/pdf", data: url.split(",")[1] });
+      } else if (file.type.startsWith("text/") || TEXT_EXT.test(file.name) || /json|xml|javascript/.test(file.type)) {
+        let text = await readAs(file, "readAsText");
+        if (text.length > MAX_TEXT) text = text.slice(0, MAX_TEXT) + "\n…[fichier tronqué]";
+        state.attachments.push({ kind: "text", name: file.name, text });
+      } else {
+        toast(`${file.name} : format non pris en charge (photos, PDF et fichiers texte)`);
+      }
+    } catch {
+      toast(`Impossible de lire ${file.name}`);
+    }
+  }
+  renderAttachments();
+}
+
+function renderAttachments() {
+  const box = $("#attachments");
+  box.innerHTML = "";
+  box.classList.toggle("hidden", !state.attachments.length);
+  state.attachments.forEach((a, i) => {
+    const chip = el("div", "att");
+    chip.innerHTML = a.thumb ? `<img alt="">` : `<span class="ico">${a.kind === "pdf" ? "📕" : "📄"}</span>`;
+    if (a.thumb) chip.querySelector("img").src = a.thumb;
+    const name = el("span", "name");
+    name.textContent = a.name;
+    const rm = el("button", "rm", "✕");
+    rm.type = "button";
+    rm.title = "Retirer";
+    rm.onclick = () => { state.attachments.splice(i, 1); renderAttachments(); updateSendState(); };
+    chip.append(name, rm);
+    box.appendChild(chip);
+  });
+  updateSendState();
+}
+
+/** Contenu du message utilisateur au format de l'API Claude. */
+function claudeContent(text, atts) {
+  if (!atts.length) return text;
+  const blocks = [];
+  for (const a of atts) {
+    if (a.kind === "image") blocks.push({ type: "image", source: { type: "base64", media_type: a.mediaType, data: a.data } });
+    else if (a.kind === "pdf") blocks.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: a.data }, title: a.name });
+    else blocks.push({ type: "text", text: `Fichier joint « ${a.name} » :\n\`\`\`\n${a.text}\n\`\`\`` });
+  }
+  blocks.push({ type: "text", text });
+  return blocks;
 }
 
 /* ================= Envoi ================= */
@@ -257,12 +404,16 @@ function setBusy(busy) {
 }
 
 function updateSendState() {
-  $("#sendBtn").disabled = !$("#input").value.trim() || state.busy;
+  $("#sendBtn").disabled = (!$("#input").value.trim() && !state.attachments?.length) || state.busy;
 }
 
-async function send(text) {
+async function send(text, attachments) {
+  const fromComposer = attachments === undefined;
+  const atts = fromComposer ? [...state.attachments] : attachments;
   text = (text ?? $("#input").value).trim();
-  if (!text || state.busy) return;
+  if ((!text && !atts.length) || state.busy) return;
+  if (!text) text = atts.some((a) => a.kind === "image") ? "Que vois-tu sur cette image ?" : "Peux-tu m'aider avec ce fichier ?";
+  if (fromComposer) { state.attachments = []; renderAttachments(); }
 
   stopSpeaking();
   const input = $("#input");
@@ -275,9 +426,13 @@ async function send(text) {
 
   $("#welcome").classList.add("hidden");
   const box = $("#messages");
-  const uRow = userView(text);
+  const files = atts.map((a) => ({ name: a.name, kind: a.kind, thumb: a.thumb }));
+  const uRow = userView(text, files);
   box.appendChild(uRow);
-  conv.display.push({ role: "user", text });
+  const userEntry = { role: "user", text, files, apiStart: conv.messages.length };
+  conv.display.push(userEntry);
+  state.lastSent = { entry: userEntry, attachments: atts };
+  document.querySelectorAll(".regen").forEach((b) => b.remove());
 
   const view = assistantView();
   view.row.classList.add("streaming");
@@ -312,16 +467,17 @@ async function send(text) {
     if (free) {
       // Mode gratuit : l'historique est reconstruit depuis l'affichage, on le marque.
       conv.mode = "free";
-      await sendMessageFree({ conv, settings: state.settings, userContent: text, ui, signal: state.abort.signal });
+      await sendMessageFree({ conv, settings: state.settings, userContent: text, attachments: atts, ui, signal: state.abort.signal });
     } else {
       conv.mode = "claude";
-      await sendMessage({ conv, settings: state.settings, userContent: text, ui, signal: state.abort.signal });
+      await sendMessage({ conv, settings: state.settings, userContent: claudeContent(text, atts), ui, signal: state.abort.signal });
     }
     view.finish();
     conv.display.push(view.serialize());
     if (isFirst) conv.title = makeTitle(text);
     store.saveConversation(conv);
     renderConvList();
+    updateRegenerate();
     if (state.settings.autoSpeak && view.text) speak(view.text);
   } catch (err) {
     console.error(err);
@@ -336,7 +492,7 @@ async function send(text) {
       const message = isFree() ? explainFreeError(err) : explainError(err);
       view.setNotice(message, "error");
       const retry = el("button", "btn ghost", "Réessayer");
-      retry.onclick = () => { uRow.remove(); view.row.remove(); send(text); };
+      retry.onclick = () => { uRow.remove(); view.row.remove(); send(text, atts); };
       view.row.querySelector(".notice").appendChild(retry);
       if (!isFree() && /clé api/i.test(message)) openSettings();
     }
@@ -629,6 +785,20 @@ function bind() {
     }
   });
   $("#stopBtn").onclick = () => state.abort?.abort();
+  $("#attachBtn").onclick = () => $("#fileInput").click();
+  $("#fileInput").onchange = (e) => { addFiles([...e.target.files]); e.target.value = ""; };
+  input.addEventListener("paste", (e) => {
+    const files = [...(e.clipboardData?.files || [])];
+    if (files.length) { e.preventDefault(); addFiles(files); }
+  });
+  const composer = $("#composer");
+  composer.addEventListener("dragover", (e) => { e.preventDefault(); composer.classList.add("dragover"); });
+  composer.addEventListener("dragleave", () => composer.classList.remove("dragover"));
+  composer.addEventListener("drop", (e) => {
+    e.preventDefault();
+    composer.classList.remove("dragover");
+    if (e.dataTransfer?.files?.length) addFiles([...e.dataTransfer.files]);
+  });
   $("#newChat").onclick = newChat;
   $("#convSearch").addEventListener("input", renderConvList);
   $("#openSidebar").onclick = openSidebar;

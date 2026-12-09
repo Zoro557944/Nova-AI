@@ -10,7 +10,7 @@
   <meta name="theme-color" content="#0b0d17" />
   <link rel="icon" href="assets/nova.svg" type="image/svg+xml" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=20261209a" />
 </head>
 <body>
   <div class="app" id="app">
@@ -55,7 +55,7 @@
         <div class="welcome" id="welcome">
           <div class="orb" aria-hidden="true"><span></span></div>
           <h1 id="greeting">Salut, moi c'est Nova ✨</h1>
-          <p class="subtitle">Pose-moi n'importe quelle question — simple ou complexe. Je peux chercher sur le web, fouiller Wikipédia, te montrer des images et je me souviens de toi.</p>
+          <p class="subtitle">Pose-moi n'importe quelle question — simple ou complexe. Je cherche sur le web, je lis tes photos et fichiers, je calcule, je te montre des images et je me souviens de toi.</p>
           <h2 class="interests-title">Quels sont tes intérêts&nbsp;?</h2>
           <div class="suggestions" id="suggestions"></div>
         </div>
@@ -63,7 +63,11 @@
       </section>
 
       <footer class="composer-wrap">
+        <div class="attachments hidden" id="attachments" aria-label="Fichiers joints"></div>
         <form class="composer" id="composer">
+          <button type="button" class="icon-btn" id="attachBtn" title="Joindre une photo ou un fichier" aria-label="Joindre un fichier">📎</button>
+          <input type="file" id="fileInput" multiple hidden
+            accept="image/*,application/pdf,.pdf,.txt,.md,.csv,.json,.js,.ts,.py,.html,.css,.xml,.yml,.yaml,.java,.c,.cpp,.cs,.php,.rb,.go,.rs,.sql,.log,.ini,.srt,.tsv" />
           <button type="button" class="icon-btn mic" id="micBtn" title="Dicter (micro)" aria-label="Dicter au micro">🎙️</button>
           <textarea id="input" rows="1" placeholder="Demande-moi n'importe quoi…" aria-label="Message"></textarea>
           <button type="submit" class="send" id="sendBtn" title="Envoyer" aria-label="Envoyer">
@@ -183,6 +187,6 @@
 
   <div class="toast" id="toast" role="status"></div>
 
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/app.js?v=20261209a"></script>
 </body>
 </html>

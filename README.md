@@ -6,6 +6,10 @@ Elle peut **chercher sur le web**, fouiller **Wikipédia**, utiliser **Google** 
 ## Fonctionnalités
 
 - 💬 **Interface moderne** : thème sombre/clair, fonctionne sur ordinateur et mobile, réponses en direct (streaming), Markdown, tableaux, code.
+- 📎 **Photos et fichiers** : envoie une photo (exercice, objet, document), un PDF (mode Pro) ou un fichier texte/CSV/code ; colle ou glisse-dépose directement.
+- 🧮 **Calculs exacts**, conversions, statistiques (exécution de code dans un bac à sable).
+- 🌦️ **Météo** et 💱 **taux de change** en direct, sans clé.
+- 🔄 **Régénérer** une réponse.
 - 🔎 **Recherche web intégrée** : actualité, astuces de jeux vidéo (ex. GTA VI), prix, sorties… avec les sources affichées.
 - 🖼️ **Vraies images** : demande « montre-moi la montre la plus rare de GTA 6 » et Nova affiche l'image trouvée (wikis Fandom des jeux, Wikipédia, Wikimedia Commons, Google Images si configuré), avec la source. Clique pour agrandir.
 - 📚 **Wikipédia** : histoire, personnages historiques, sciences, géographie (langue au choix).
@@ -31,16 +35,27 @@ Elle peut **chercher sur le web**, fouiller **Wikipédia**, utiliser **Google** 
 > 🔒 Ta clé, ta mémoire et tes conversations sont stockées **uniquement dans ton navigateur** (localStorage).
 > La clé n'est envoyée qu'à `api.anthropic.com`. Ne partage pas ton navigateur ou ta sauvegarde avec quelqu'un en qui tu n'as pas confiance.
 
-## Mise en ligne (GitHub Pages)
+## Mise en ligne
 
-Le site est 100 % statique : aucun serveur à installer.
+### Netlify (recommandé)
 
-1. Sur GitHub : **Settings → Pages**.
-2. *Source* : **Deploy from a branch**, branche `main` (ou la branche de travail), dossier `/ (root)`.
-3. Le site sera disponible à `https://<ton-pseudo>.github.io/Nova-AI/`.
+Le dépôt est prêt pour Netlify (`netlify.toml` inclus) :
 
-> Les dépôts **privés** ne peuvent utiliser GitHub Pages qu'avec un abonnement GitHub Pro. Sinon, rends le dépôt public
-> (ta clé API n'est jamais dans le code, elle reste dans ton navigateur) ou héberge le dossier sur Netlify / Vercel / Cloudflare Pages (glisser-déposer).
+1. Sur [app.netlify.com](https://app.netlify.com) : **Add new site → Import an existing project → GitHub**, puis choisis `Nova-AI`.
+2. Laisse les réglages proposés (pas de commande de build, dossier publié : `.`) et clique sur **Deploy**.
+
+Sur Netlify, Nova profite en plus d'une petite fonction serveur (`netlify/functions/web.mjs`) qui lit les pages web
+pour ses recherches Google en mode gratuit, sans dépendre d'un service tiers. Chaque modification poussée sur `main`
+est redéployée automatiquement.
+
+### GitHub Pages
+
+**Settings → Pages → Deploy from a branch → `main` / `/ (root)`**. Le site est alors sur `https://<pseudo>.github.io/Nova-AI/`.
+
+### Après une modification du code
+
+Lance `./scripts/bump-version.sh` avant de pousser : il change le numéro de version des fichiers pour que les navigateurs
+chargent bien la nouvelle version (sinon un ancien affichage peut rester en cache).
 
 ### Tester en local
 
@@ -57,6 +72,8 @@ css/style.css         Design
 js/app.js             Interface (conversations, réglages, mémoire, voix)
 js/nova.js            Personnalité de Nova + boucle d'appel à l'API Claude (mode Pro)
 js/free.js            Mode gratuit sans clé (Puter.js)
+netlify/functions/    Fonction serveur Netlify (lecture de pages web)
+netlify.toml          Configuration Netlify
 js/tools.js           Outils : recherche web, Wikipédia, Google, mémoire
 js/store.js           Stockage local (réglages, mémoire, conversations)
 js/vendor/libs.js     SDK Anthropic + marked + DOMPurify (pré-assemblés)

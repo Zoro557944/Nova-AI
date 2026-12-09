@@ -140,10 +140,23 @@ export function newConversation() {
   };
 }
 
+/** Copie allégée pour le stockage : les images et PDF envoyés sont remplacés par une mention. */
+function lighten(conv) {
+  const strip = (content) =>
+    Array.isArray(content)
+      ? content.map((b) => {
+          if (b?.source?.type === "base64") return { type: "text", text: `[${b.type === "document" ? "PDF" : "image"} envoyé(e) plus tôt${b.title ? ` : ${b.title}` : ""}]` };
+          if (b?.type === "tool_result" && Array.isArray(b.content)) return { ...b, content: strip(b.content) };
+          return b;
+        })
+      : content;
+  return { ...conv, messages: (conv.messages || []).map((m) => ({ ...m, content: strip(m.content) })) };
+}
+
 export function saveConversation(conv) {
   conv.updatedAt = new Date().toISOString();
   const list = read(KEYS.conversations, []).filter((c) => c.id !== conv.id);
-  list.push(conv);
+  list.push(lighten(conv));
   if (!write(KEYS.conversations, list)) {
     // Stockage plein : on retire les plus anciennes conversations puis on réessaie.
     list.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));

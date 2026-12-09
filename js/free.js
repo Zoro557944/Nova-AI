@@ -2,8 +2,8 @@
 // Utilise Puter.js (https://puter.com) : l'utilisateur se connecte une fois avec un compte Puter gratuit,
 // et Puter fournit l'accès aux modèles d'IA. Les outils (Wikipédia, images, mémoire, web) restent ceux de Nova.
 
-import { buildTools, runClientTool, describeTool } from "./tools.js";
-import { buildSystemPrompt } from "./nova.js";
+import { buildTools, runClientTool, describeTool } from "./tools.js?v=20261209a";
+import { buildSystemPrompt } from "./nova.js?v=20261209a";
 
 const PUTER_SRC = "https://js.puter.com/v2/";
 // Modèles essayés dans l'ordre ; le premier qui répond est retenu pour la session.
@@ -47,7 +47,22 @@ const FREE_EXTRA_TOOLS = [
 ];
 
 /** fetch sans restriction CORS via le réseau de Puter, si disponible. */
+// Sur Netlify, une petite fonction serveur (netlify/functions/web.mjs) lit les pages à notre place.
+const SERVER_PROXY = "/.netlify/functions/web";
+let serverProxyOk = !/github\.io$/.test(location.hostname); // inutile d'essayer là où il n'existe pas
+
 async function puterFetch(url) {
+  if (serverProxyOk) {
+    try {
+      const res = await fetch(`${SERVER_PROXY}?url=${encodeURIComponent(url)}`);
+      if (res.status === 404) serverProxyOk = false;
+      else if (res.ok) return await res.text();
+      else throw new Error(`HTTP ${res.status}`);
+    } catch (err) {
+      if (err instanceof TypeError) serverProxyOk = false; // réseau / fonction absente
+      else throw err;
+    }
+  }
   const puter = await loadPuter();
   if (!puter.net?.fetch) throw new Error("lecture web indisponible en mode gratuit");
   const res = await puter.net.fetch(url);
@@ -166,7 +181,19 @@ async function chat(puter, messages, tools) {
 
 /* ---------------- Boucle principale ---------------- */
 
-export async function sendMessageFree({ conv, settings, userContent, ui, signal }) {
+/** Message utilisateur avec fichiers joints (format compatible OpenAI). */
+function freeUserContent(text, attachments = [], withImages = true) {
+  let body = text;
+  for (const a of attachments) {
+    if (a.kind === "text") body = `Fichier joint « ${a.name} » :\n\`\`\`\n${a.text}\n\`\`\`\n\n` + body;
+    if (a.kind === "pdf") body = `(L'utilisateur a joint le PDF « ${a.name} », mais il n'est lisible qu'en mode Pro avec une clé Claude. Dis-le-lui gentiment et propose-lui de copier-coller le texte.)\n\n` + body;
+  }
+  const images = withImages ? attachments.filter((a) => a.kind === "image") : [];
+  if (!images.length) return body;
+  return [{ type: "text", text: body }, ...images.map((a) => ({ type: "image_url", image_url: { url: a.dataUrl } }))];
+}
+
+export async function sendMessageFree({ conv, settings, userContent, attachments = [], ui, signal }) {
   const puter = await loadPuter();
   const tools = [...buildTools(settings).filter((t) => t.input_schema), ...FREE_EXTRA_TOOLS];
   const oaTools = toOpenAITools(tools);
@@ -179,8 +206,10 @@ export async function sendMessageFree({ conv, settings, userContent, ui, signal 
   const messages = [
     { role: "system", content: buildSystemPrompt(settings) + "\n\n(Mode gratuit : n'invente jamais de faits récents, utilise tes outils web_search, wikipedia et image_search. Sois efficace : 1 à 3 recherches suffisent, puis réponds.)" },
     ...history.slice(0, -1), // le dernier élément est le message utilisateur qu'on ajoute juste après
-    { role: "user", content: userContent },
+    { role: "user", content: freeUserContent(userContent, attachments) },
   ];
+  const userIndex = messages.length - 1;
+  let imagesDropped = !attachments.some((a) => a.kind === "image");
 
   const sources = [];
   let fullText = "";
@@ -196,6 +225,17 @@ export async function sendMessageFree({ conv, settings, userContent, ui, signal 
     try {
       res = await chat(puter, messages, lastRound ? undefined : oaTools);
     } catch (err) {
+      // Le modèle n'accepte peut-être pas les images : on réessaie sans, en le prévenant.
+      if (!imagesDropped) {
+        imagesDropped = true;
+        messages[userIndex].content = freeUserContent(
+          userContent + "\n\n(Note : l'utilisateur a joint une image, mais elle n'a pas pu être transmise. Dis-le-lui et propose-lui de décrire l'image.)",
+          attachments,
+          false
+        );
+        iter--;
+        continue;
+      }
       if (!fullText && iter === 0) throw err; // vrai problème (compte, réseau) : on le signale
       break; // sinon on garde ce qu'on a déjà
     }
