@@ -433,7 +433,7 @@ function applyTheme() {
 function fillModelSelect() {
   const sel = $("#modelSelect");
   if (isFree()) {
-    sel.innerHTML = `<option value="free">✦ Nova Gratuite</option>`;
+    sel.innerHTML = `<option value="free">✦ Nova AI</option>`;
     sel.value = "free";
     sel.title = "Mode gratuit, sans clé API. Ajoute une clé Claude dans les réglages pour débloquer Nova Pro.";
     return;
