@@ -1,9 +1,9 @@
 // Interface de Nova : conversations, rendu des messages, réglages, mémoire, voix.
 
-import { marked, DOMPurify } from "./vendor/libs.js?v=202612090718";
-import * as store from "./store.js?v=202612090718";
-import { MODELS, sendMessage, explainError, testApiKey } from "./nova.js?v=202612090718";
-import { sendMessageFree, explainFreeError, loadPuter } from "./free.js?v=202612090718";
+import { marked, DOMPurify } from "./vendor/libs.js?v=202612090723";
+import * as store from "./store.js?v=202612090723";
+import { MODELS, sendMessage, explainError, testApiKey } from "./nova.js?v=202612090723";
+import { sendMessageFree, explainFreeError, loadPuter } from "./free.js?v=202612090723";
 
 const isFree = () => !state.settings.apiKey;
 

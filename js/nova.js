@@ -1,8 +1,8 @@
 // Cerveau de Nova : personnalité, appel à l'API Claude, boucle d'outils.
 
-import { Anthropic } from "./vendor/libs.js?v=202612090718";
-import { getMemories } from "./store.js?v=202612090718";
-import { buildTools, runClientTool, describeTool } from "./tools.js?v=202612090718";
+import { Anthropic } from "./vendor/libs.js?v=202612090723";
+import { getMemories } from "./store.js?v=202612090723";
+import { buildTools, runClientTool, describeTool } from "./tools.js?v=202612090723";
 
 export const MODELS = [
   { id: "claude-opus-5-5", label: "Nova Pro", hint: "Opus 5.5 — le plus intelligent" },

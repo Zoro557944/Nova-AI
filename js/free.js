@@ -2,13 +2,21 @@
 // Utilise Puter.js (https://puter.com) : l'utilisateur se connecte une fois avec un compte Puter gratuit,
 // et Puter fournit l'accès aux modèles d'IA. Les outils (Wikipédia, images, mémoire, web) restent ceux de Nova.
 
-import { buildTools, runClientTool, describeTool } from "./tools.js?v=202612090718";
-import { buildSystemPrompt } from "./nova.js?v=202612090718";
+import { buildTools, runClientTool, describeTool } from "./tools.js?v=202612090723";
+import { buildSystemPrompt } from "./nova.js?v=202612090723";
 
 const PUTER_SRC = "https://js.puter.com/v2/";
 // Modèles essayés dans l'ordre ; le premier qui répond est retenu pour la session.
 const CANDIDATE_MODELS = ["claude-sonnet-4-5", "claude-sonnet-4", "gpt-5-mini", "gpt-4o-mini", null];
-const MAX_ITERATIONS = 10; // au-delà, Nova doit répondre avec ce qu'elle a trouvé
+// Nombre maximal de tours de recherche selon la « profondeur de réflexion » choisie dans les réglages.
+// Au-delà, Nova doit répondre avec ce qu'elle a trouvé.
+const SEARCH_ROUNDS = { low: 1, medium: 2, high: 4, xhigh: 7 };
+const SEARCH_HINT = {
+  low: "Mode rapide : réponds directement avec tes connaissances ; ne fais une seule recherche que si la question porte sur une info récente ou que tu ignores.",
+  medium: "Mode équilibré : réponds directement si tu connais bien le sujet ; sinon fais 1 recherche (2 au maximum), lance-les en même temps si besoin, puis réponds.",
+  high: "Mode approfondi : fais les recherches utiles (jusqu'à 4 tours) pour une réponse fiable et complète.",
+  xhigh: "Mode très approfondi : prends le temps de vérifier et de croiser plusieurs recherches avant de répondre.",
+};
 
 let puterPromise = null;
 let workingModel; // undefined = pas encore trouvé
@@ -98,11 +106,13 @@ async function googleWebSearch(query) {
 }
 
 async function freeWebSearch(query) {
+  // Google et DuckDuckGo sont interrogés en même temps : on garde Google s'il répond, sinon DuckDuckGo, sans attendre.
+  const duck = duckWebSearch(query).catch(() => []);
   let results = [];
   try {
     results = await googleWebSearch(query);
   } catch {
-    results = await duckWebSearch(query); // secours si Google refuse
+    results = await duck;
   }
   if (!results.length) return { content: `Aucun résultat web pour « ${query} ».` };
   return { content: results.map((r, i) => `${i + 1}. ${r.title}\n${r.url}\n${r.snippet}`).join("\n\n") };
@@ -131,7 +141,7 @@ async function freeWebFetch(url) {
     .map((m) => m.content).filter((u) => /^https:\/\//.test(u));
   const text = (doc.body?.innerText || doc.body?.textContent || "").replace(/\s+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   return {
-    content: `Titre : ${doc.title}\n${images.length ? `Image principale de la page : ${images[0]}\n` : ""}\n${text.slice(0, 9000)}`,
+    content: `Titre : ${doc.title}\n${images.length ? `Image principale de la page : ${images[0]}\n` : ""}\n${text.slice(0, 6000)}`,
     sources: [{ title: doc.title || url, url }],
   };
 }
@@ -195,6 +205,8 @@ function freeUserContent(text, attachments = [], withImages = true) {
 
 export async function sendMessageFree({ conv, settings, userContent, attachments = [], ui, signal }) {
   const puter = await loadPuter();
+  const effort = SEARCH_ROUNDS[settings.effort] ? settings.effort : "medium";
+  const maxRounds = SEARCH_ROUNDS[effort];
   const tools = [...buildTools(settings).filter((t) => t.input_schema), ...FREE_EXTRA_TOOLS];
   const oaTools = toOpenAITools(tools);
 
@@ -204,7 +216,7 @@ export async function sendMessageFree({ conv, settings, userContent, attachments
     .slice(-20)
     .map((d) => ({ role: d.role, content: d.text }));
   const messages = [
-    { role: "system", content: buildSystemPrompt(settings) + "\n\n(Mode gratuit : n'invente jamais de faits récents, utilise tes outils web_search, wikipedia et image_search. Sois efficace : 1 à 3 recherches suffisent, puis réponds.)" },
+    { role: "system", content: buildSystemPrompt(settings) + `\n\n(${SEARCH_HINT[effort]} N'invente jamais de faits récents. Si tu as besoin de plusieurs outils, appelle-les tous dans le même tour.)` },
     ...history.slice(0, -1), // le dernier élément est le message utilisateur qu'on ajoute juste après
     { role: "user", content: freeUserContent(userContent, attachments) },
   ];
@@ -214,9 +226,9 @@ export async function sendMessageFree({ conv, settings, userContent, attachments
   const sources = [];
   let fullText = "";
 
-  for (let iter = 0; iter <= MAX_ITERATIONS; iter++) {
+  for (let iter = 0; iter <= maxRounds; iter++) {
     if (signal?.aborted) throw new DOMException("Interrompu", "AbortError");
-    const lastRound = iter === MAX_ITERATIONS;
+    const lastRound = iter === maxRounds;
     if (lastRound) {
       // Trop de recherches : on demande une réponse finale, sans outils.
       messages.push({ role: "user", content: "(Note système : tu as fait assez de recherches. Rédige maintenant ta réponse finale à partir de ce que tu as trouvé, sans appeler d'outil.)" });
@@ -259,28 +271,28 @@ export async function sendMessageFree({ conv, settings, userContent, attachments
     if (!calls.length || lastRound) break;
 
     messages.push({ role: "assistant", content: text || null, tool_calls: calls });
-    for (const call of calls) {
-      const name = call.function?.name;
-      const input = parseArgs(call.function?.arguments);
-      ui.onActivity({ id: call.id, ...describeTool(name, input || {}), done: false });
-      let r;
-      try {
-        if (!input) r = { content: "Arguments illisibles, réessaie.", isError: true };
-        else if (name === "web_search") r = await freeWebSearch(String(input.query || ""));
-        else if (name === "web_fetch") r = await freeWebFetch(String(input.url || ""));
-        else r = await runClientTool({ name, input }, tools, settings);
-      } catch (err) {
-        r = { content: `Erreur : ${err.message || err}`, isError: true };
-      }
-      ui.onActivity({ id: call.id, ...describeTool(name, input || {}), done: true, error: r.isError });
-      if (r.sources) {
-        for (const s of r.sources) if (!sources.some((x) => x.url === s.url)) sources.push(s);
-        ui.onSources([...sources]);
-      }
-      if (r.memoryChanged) ui.onMemoryChanged();
-      const content = Array.isArray(r.content) ? r.content.filter((c) => c.type === "text").map((c) => c.text).join("\n") : r.content;
-      messages.push({ role: "tool", tool_call_id: call.id, content: String(content) });
-    }
+    // Tous les outils demandés dans ce tour s'exécutent en parallèle.
+    const results = await Promise.all(
+      calls.map(async (call) => {
+        const name = call.function?.name;
+        const input = parseArgs(call.function?.arguments);
+        ui.onActivity({ id: call.id, ...describeTool(name, input || {}), done: false });
+        let r;
+        try {
+          if (!input) r = { content: "Arguments illisibles, réessaie.", isError: true };
+          else if (name === "web_search") r = await freeWebSearch(String(input.query || ""));
+          else if (name === "web_fetch") r = await freeWebFetch(String(input.url || ""));
+          else r = await runClientTool({ name, input }, tools, settings);
+        } catch (err) {
+          r = { content: `Erreur : ${err.message || err}`, isError: true };
+        }
+        ui.onActivity({ id: call.id, ...describeTool(name, input || {}), done: true, error: r.isError });
+        if (r.memoryChanged) ui.onMemoryChanged();
+        const content = Array.isArray(r.content) ? r.content.filter((c) => c.type === "text").map((c) => c.text).join("\n") : r.content;
+        return { role: "tool", tool_call_id: call.id, content: String(content) };
+      })
+    );
+    messages.push(...results);
   }
 
   if (!fullText.trim()) {

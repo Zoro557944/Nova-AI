@@ -2,7 +2,7 @@
 // - Outils serveur (exécutés chez Anthropic) : recherche web et lecture de pages.
 // - Outils client (exécutés ici, dans le navigateur) : Wikipédia, Google, mémoire.
 
-import { addMemory, forgetMatching, getMemories } from "./store.js?v=202612090718";
+import { addMemory, forgetMatching, getMemories } from "./store.js?v=202612090723";
 
 const MAX_CHARS = 9000;
 
@@ -12,8 +12,8 @@ const truncate = (s, n = MAX_CHARS) => (s.length > n ? s.slice(0, n) + "\n…[te
 
 export function buildTools(settings) {
   const tools = [
-    { type: "web_search_20260318", name: "web_search", max_uses: 6 },
-    { type: "web_fetch_20260318", name: "web_fetch", max_uses: 4 },
+    { type: "web_search_20260318", name: "web_search", max_uses: { low: 2, medium: 3, high: 5, xhigh: 8 }[settings.effort] || 3 },
+    { type: "web_fetch_20260318", name: "web_fetch", max_uses: { low: 1, medium: 2, high: 4, xhigh: 6 }[settings.effort] || 2 },
     {
       name: "wikipedia",
       description:
