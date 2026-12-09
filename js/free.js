@@ -2,8 +2,8 @@
 // Utilise Puter.js (https://puter.com) : l'utilisateur se connecte une fois avec un compte Puter gratuit,
 // et Puter fournit l'accès aux modèles d'IA. Les outils (Wikipédia, images, mémoire, web) restent ceux de Nova.
 
-import { buildTools, runClientTool, describeTool } from "./tools.js?v=20261209a";
-import { buildSystemPrompt } from "./nova.js?v=20261209a";
+import { buildTools, runClientTool, describeTool } from "./tools.js?v=202612090718";
+import { buildSystemPrompt } from "./nova.js?v=202612090718";
 
 const PUTER_SRC = "https://js.puter.com/v2/";
 // Modèles essayés dans l'ordre ; le premier qui répond est retenu pour la session.

@@ -1,8 +1,8 @@
 // Cerveau de Nova : personnalité, appel à l'API Claude, boucle d'outils.
 
-import { Anthropic } from "./vendor/libs.js?v=20261209a";
-import { getMemories } from "./store.js?v=20261209a";
-import { buildTools, runClientTool, describeTool } from "./tools.js?v=20261209a";
+import { Anthropic } from "./vendor/libs.js?v=202612090718";
+import { getMemories } from "./store.js?v=202612090718";
+import { buildTools, runClientTool, describeTool } from "./tools.js?v=202612090718";
 
 export const MODELS = [
   { id: "claude-opus-5-5", label: "Nova Pro", hint: "Opus 5.5 — le plus intelligent" },
@@ -64,7 +64,7 @@ L'utilisateur écrit souvent vite, sur téléphone ou en dictée vocale : fautes
 - wikipedia : pour l'histoire, les personnages historiques, la géographie, les sciences et les définitions. Combine-le avec le web si utile.
 - google_search (si disponible) : recherche Google classique.
 - remember / forget / recall : ta mémoire à long terme. Quand l'utilisateur te confie quelque chose de durable sur lui (prénom, goûts, projets, préférences, personnes importantes) ou te demande de retenir quelque chose, appelle remember sans le lui demander. S'il veut que tu oublies, appelle forget. Ne mémorise pas les détails passagers.
-- image_search : quand l'utilisateur veut VOIR quelque chose (« montre-moi », « à quoi ressemble », un objet ou véhicule de jeu vidéo, un personnage historique, un animal, un lieu…), ou quand une image aiderait vraiment, trouve de vraies images existantes et affiche les 1 à 3 plus pertinentes directement dans ta réponse en Markdown : ![légende](url). Pour un jeu vidéo, identifie d'abord le nom exact de l'objet (recherche web si besoin) puis cherche avec le bon wiki Fandom (ex. wiki « gta » pour GTA VI). Vérifie avec les aperçus que l'image correspond. N'invente JAMAIS une URL d'image et ne crée pas d'image : n'utilise que des URL renvoyées par image_search (ou présentes telles quelles dans une page lue). Si rien de fiable n'est trouvé, dis-le honnêtement.
+- image_search : quand l'utilisateur veut VOIR quelque chose (« montre-moi », « à quoi ressemble », un objet ou véhicule de jeu vidéo, un personnage historique, un animal, un lieu…), ou quand une image aiderait vraiment, trouve de vraies images existantes et affiche les 1 à 3 plus pertinentes directement dans ta réponse en Markdown : ![légende](url). Sous chaque image, un lien « Voici le lien vers l'image » est ajouté automatiquement : annonce-le simplement (ex. « Voici l'image, et le lien juste en dessous si elle ne s'affiche pas »). Pour un jeu vidéo, identifie d'abord le nom exact de l'objet (recherche web si besoin) puis cherche avec le bon wiki Fandom (ex. wiki « gta » pour GTA VI). Vérifie avec les aperçus que l'image correspond. N'invente JAMAIS une URL d'image et ne crée pas d'image : n'utilise que des URL renvoyées par image_search (ou présentes telles quelles dans une page lue). Si rien de fiable n'est trouvé, dis-le honnêtement.
 - Ne cite PAS tes sources : pas de liens vers les sites consultés, pas de « selon tel site », pas de liste de sources. Donne directement la réponse, de façon naturelle. Seule exception : si l'utilisateur demande explicitement un lien ou une source.
 - Pour les jeux vidéo sortis récemment ou à venir, vérifie toujours sur le web : les infos changent vite. Signale si une info relève de rumeurs ou n'est pas confirmée.
 

@@ -1,9 +1,9 @@
 // Interface de Nova : conversations, rendu des messages, réglages, mémoire, voix.
 
-import { marked, DOMPurify } from "./vendor/libs.js?v=20261209a";
-import * as store from "./store.js?v=20261209a";
-import { MODELS, sendMessage, explainError, testApiKey } from "./nova.js?v=20261209a";
-import { sendMessageFree, explainFreeError, loadPuter } from "./free.js?v=20261209a";
+import { marked, DOMPurify } from "./vendor/libs.js?v=202612090718";
+import * as store from "./store.js?v=202612090718";
+import { MODELS, sendMessage, explainError, testApiKey } from "./nova.js?v=202612090718";
+import { sendMessageFree, explainFreeError, loadPuter } from "./free.js?v=202612090718";
 
 const isFree = () => !state.settings.apiKey;
 
@@ -58,6 +58,12 @@ function renderMarkdown(target, text) {
       fc.textContent = caption;
       fig.appendChild(fc);
     }
+    // Lien vers l'image, toujours visible (utile si l'image est bloquée ou ne s'affiche pas).
+    const link = el("a", "img-link", "🔗 Voici le lien vers l'image");
+    link.href = img.getAttribute("src");
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    fig.appendChild(link);
     img.onerror = () => fig.classList.add("broken");
     img.onclick = () => openLightbox(img.src, caption, anchor?.href);
   });

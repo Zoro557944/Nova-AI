@@ -2,7 +2,7 @@
 // - Outils serveur (exécutés chez Anthropic) : recherche web et lecture de pages.
 // - Outils client (exécutés ici, dans le navigateur) : Wikipédia, Google, mémoire.
 
-import { addMemory, forgetMatching, getMemories } from "./store.js?v=20261209a";
+import { addMemory, forgetMatching, getMemories } from "./store.js?v=202612090718";
 
 const MAX_CHARS = 9000;
 
